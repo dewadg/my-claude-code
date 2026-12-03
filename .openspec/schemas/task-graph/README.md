@@ -2,7 +2,8 @@
 
 An OpenSpec workflow schema that replaces the flat task checklist with an explicit work graph.
 `specs` is unchanged from `spec-driven`; `design` carries the project's design rules;
-`proposal.md` is dropped; `tasks.md` is the graph and `graph.md` is its one-shot snapshot.
+`proposal.md` is dropped; `tasks.md` is the graph, `graph.md` is its one-shot snapshot, and
+`journal.md` is the apply-time decision and execution log, owned by the `impl-journal` skill.
 
 Execution runs in three stages. **Build** writes the code and its tests and only compiles the
 touched packages, so builds stay parallel instead of serializing on a test database. **Verify**
@@ -28,6 +29,9 @@ cp -R <this-directory> "${XDG_DATA_HOME:-$HOME/.local/share}/openspec/schemas/ta
 A user-level copy serves every project and is overridden by a project-local one. Confirm with
 `openspec schemas`: it lists `task-graph`, annotated `(user override)` when the userspace copy is
 the one resolved.
+
+The apply instruction names the `impl-journal` skill, so copy `skills/impl-journal/` from this repo
+into `~/.claude/skills/` (or the project's `.claude/skills/`) alongside the schema.
 
 Then either:
 
@@ -284,10 +288,32 @@ shape:
 - **Checking.** Reports are checked by reading, never by re-running; a gap resumes the same
   subagent. A node is ticked only when every `Check:` passes, with the verdict summarized on the
   task line.
+- **Timing.** Every dispatch prints its start and end from `date '+%Y-%m-%d %H:%M:%S %Z (%z)'`,
+  and the close prints `total: <minutes>` (see [Journal](#journal)).
 - **Close.** No commit unless asked; `evidence/` never enters one. The final report leads with bad
   news and ends with the board from the `task-graph` skill.
 
-`tasks.md` and `evidence/` are the run's record, so apply keeps no separate journal.
+## Journal
+
+Apply-time decisions live at `openspec/changes/<change>/journal.md`, relative to the change. The
+same file carries the execution log. It is committed and archived with the change, unlike
+`evidence/`, which is scratch and never committed.
+
+It is not an artifact: OpenSpec does not generate it, list it or gate on it, so `openspec status`,
+`validate` and the archive task gate ignore it, and `apply.tracks` stays `tasks.md`.
+
+`design.md` holds the decisions made before apply; the journal holds the ones apply forces. A gate
+verdict is not a journal entry — its durable record is the summary on the task line.
+
+Every dispatch of a node is timed. The main thread prints `date '+%Y-%m-%d %H:%M:%S %Z (%z)'` when
+the dispatch starts and again when its tasks are marked, and journals both with the node id, its
+agent and the minutes spent in `## Execution log` — one row per dispatch, a fix-round resume
+included. A timestamp not captured at the time reads `not captured`; it is never reconstructed.
+When every node is done, it prints `total: <minutes>` and appends a `Total` row: the sum of every
+dispatch's minutes, with the earliest start and the latest end.
+
+The `impl-journal` skill owns the format, the ids, the table and the one-writer rule; this schema
+only names that skill in its apply instruction.
 
 ## Evidence
 
@@ -431,6 +457,7 @@ habit.
 
 - Before `openspec archive`, empty the change's evidence directory: `rm -rf <change-dir>/evidence`.
   Delete rather than move — nothing reads it afterwards, and the durable record is `tasks.md`.
+- Only `evidence/` is deleted: `journal.md` stays with the change and archives with it.
 - The rule ships as project `operations.archive.guidance`, because `schema.yaml` has no archive
   hook: its loader accepts `name`, `version`, `description`, `artifacts[]` and `apply` only. The
   `openspec instructions archive` workflow injects that guidance.
@@ -463,6 +490,8 @@ operations:
   `operations.apply.guidance`: `openspec instructions archive` injects it, and neither lives in
   `schema.yaml`.
 - `graph.md` is committed and travels with the change when archived; it is never regenerated.
+- `journal.md` is apply-time output, not an artifact and not a tracked task file: it is committed
+  and travels with the change.
 - `evidence/` never travels with the change: it is gitignored and emptied by the archive step
   ([Archive](#archive)), so `Evidence:` lines in an archived change point at files that are gone.
 - Only the loader keys OpenSpec 1.16 accepts are used in `schema.yaml`: `name`, `version`,

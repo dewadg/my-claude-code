@@ -45,8 +45,9 @@ spawn subagents, so it launches every one itself.
 3. **Plan the work**
 
    Track with TaskCreate, TaskGet, TaskList, TaskUpdate — single tracking system, no parallel todo
-   list. More than two tasks or more than one project: also open the session journal (see
-   **Session journal**); briefs cite its section anchors — no separate plan file.
+   list. More than two tasks or more than one project: also open the session journal with the
+   `impl-journal` skill (see **Session journal**); briefs cite its section anchors — no separate
+   plan file.
 
    Decide changes before writing code, record as tasks: the shared contract first — API schema,
    shared types, migration, payload shapes — then backend, web and mobile build in parallel against
@@ -181,7 +182,8 @@ Everything a journaled run produces goes into one directory:
 known — date prefix always, ticket segment before the slug. Notes root follows the project's
 `CLAUDE.md` if it names one; the layout still applies.
 
-- `{stem}-journal.md` — the run's journal, sharing the directory's stem.
+- `{stem}-journal.md` — the run's journal, sharing the directory's stem; the `impl-journal` skill
+  owns its format.
 - `recon-{project}.md` — one per project, from pre-flight recon.
 - `evidence-{project}-{agent}.md` — one per subagent, one writer per file, never shared between
   parallel implementers. The ~15-line cap binds the message back, not the record.
@@ -194,49 +196,11 @@ enters a commit and is outside review scope.
 
 ## Session journal
 
-Written for runs with more than two tasks or more than one project; the main thread is its only
-writer, transcribing subagents' report rows and evidence paths. The review agent and QA agent report
-in chat; their findings are transcribed here. Content is append-only — rows accrue, `State` cells and
-`updated:` change — and the file is rewritten whole at each boundary (Write), not patched cell by
-cell. Write at natural boundaries: plan set, unit closed, run closed. Read it at resume boundaries
-and before the final report.
-
-Ids are numbered within the session: `D<n>` decisions, `R<round>.F<n>` review findings (`n`
-sequential within the round), `Q<n>` QA defects (sequential across every QA pass, in report order —
-never restarted per pass).
-
-```markdown
----
-tags: [code]
-projects: [<project>]
-created: {YYYY-MM-DD}
-updated: {YYYY-MM-DD}
-related: [recon-<project>.md, evidence-<project>-<agent>.md]
-description: <change> — session journal
----
-# <change title>
-<intent, two lines> · status: shipped | partial | blocked
-## Status
-| Task | Project | Owner | State | Evidence |
-|---|---|---|---|---|
-| T1 | <project> | <agent> | done | evidence-<project>-<agent>.md |
-## Decisions
-| # | Decision | Rejected | Why |
-|---|---|---|---|
-| D1 | <choice> | <alt> | <why> |
-## Coordination log
-| When | Agent ID | Agent | Project | Task | Brief |
-|---|---|---|---|---|---|
-| plan | <id> | <agent> | <project> | T1 | <anchor> |
-## Findings ledger
-| Round | ID | Tier | Location | Owner | State |
-|---|---|---|---|---|---|
-| 1 | R1.F1 | 🔴 bug | <path>:<line> | <agent> | fixed |
-## Outcome
-<what shipped, commits, what was deferred, user follow-ups>
-```
-
-A PR body composes from `Outcome` and the findings ledger.
+Runs with more than two tasks or more than one project keep `{stem}-journal.md` per the
+`impl-journal` skill, which owns its format, ids, execution log and write boundaries. The main
+thread is its only writer: it transcribes subagents' decisions, review and QA findings, and times
+every dispatch — run `date '+%Y-%m-%d %H:%M:%S %Z (%z)'` at each launch and at each report, never
+afterwards. A PR body composes from the journal's `Applies`, `Outcome` and findings ledger.
 
 ## Context discipline
 

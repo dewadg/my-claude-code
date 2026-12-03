@@ -381,7 +381,7 @@ apply:
     6. Review: one static review agent per `review` node, concurrent with QA. Its brief carries each
        repo root, the output of `git diff --stat`, the specs and TC ids to check against, and an
        exclusion list - lockfiles, generated code, vendored directories, minified bundles,
-       snapshots, `evidence/` - unless an excluded file is itself the change's source of truth. It
+       snapshots, `evidence/`, `journal.md` - unless an excluded file is itself the change's source of truth. It
        runs `git diff` itself and never a project command. Over ~1500 changed lines, it reviews in
        directory slices inside the same session and reports once. Findings use the
        `defect-report` format; a claim that needs execution is a `🧪 verify` finding, routed to
@@ -405,13 +405,26 @@ apply:
         downstream work; a failure writes `(failed: reason)`. A gate's durable record is the
         summary on the task line - verdict, counts, exit codes - never a path to its evidence.
     11. Invalidation: a changed file reopens every gate node downstream of it.
+    12. Time every dispatch. Before handing a node to its agent, run and print
+        `date '+%Y-%m-%d %H:%M:%S %Z (%z)'` as `node <id> start: <output>`; when its tasks are
+        marked, run it again as `node <id> end: <output>`. Never reconstruct a timestamp
+        afterwards: one not captured reads `not captured`. A fix-round resume is another dispatch:
+        its own row, same node id. When every node is done, print `total: <minutes>`.
+
+    Journal: use the `impl-journal` skill to record every decision the plan did not make, as it is
+    made, and the step 12 timings in its `## Execution log` table, with a `Total` row at the end.
+    The main thread is the only writer; a node's agent reports a decision in its result and never
+    edits the file. The journal is `journal.md` in the change directory, committed with the change.
+    It is not an artifact, so `openspec status`, `validate` and the archive task gate ignore it,
+    and `apply.tracks` stays `tasks.md`. A gate verdict is not a journal entry: its durable record
+    is the summary on the task line. Review excludes `journal.md` like `evidence/`.
 
     Context: search before reading; `git diff --stat` before `git diff`; hand back paths, not
     payloads - logs, screenshots and HTML stay in `evidence/`.
 
     Pause on blockers or material ambiguity. Do not invent a task to satisfy a dependency, and do
     not start a blocked node because it looks independent. Decide reversible, in-scope choices
-    yourself and name them in the final report.
+    yourself, journal them as decisions and name them in the final report.
 
     No commit, push or PR unless the user asked. When asked: stage by explicit path, never
     `git add -A`; `git diff --cached --stat` matches the change's `Owns:` paths; `evidence/` never
@@ -419,9 +432,9 @@ apply:
 
     Final report, bad news first: one outcome line (done, or blocked on what); nodes done, failed
     and skipped; changes by project with the agent behind each; verification per node with exit
-    codes; findings that survived the fix round; agent substitutions and decisions taken; follow-ups
-    the user must action (migrations, config, rollout order); then the board, drawn with the
-    `task-graph` skill.
+    codes; findings that survived the fix round; agent substitutions and decisions taken (the
+    journal's `D` ids); total execution minutes; follow-ups the user must action (migrations,
+    config, rollout order); then the board, drawn with the `task-graph` skill.
 
     Project apply-time doctrine belongs in `operations.apply.guidance` in openspec/config.yaml,
     not here.

@@ -89,11 +89,15 @@ The `design-write` skill owns the design-doc note BODY section template (analysi
 way; the `analyze` command invokes `design-write` to compile the design-doc note. If either skill's
 section template changes, the command that references those sections must change with it.
 
-A `code` run with more than two tasks or more than one project also journals: the `code` skill owns
-the session directory (`.notes/code/{YYYY}-{MM}-{DD}[-{TICKET}]-{slug}/` holding the same-stem
-`-journal.md`, `recon-*`, `evidence-*`, `review-round-*`, `assets/`) and the journal skeleton; the
-main thread is the journal's single writer. Archived by one `mv` to `.notes/code/archive/`.
-`.notes/` is gitignored — never committed.
+The `code` skill owns the session directory (`.notes/code/{YYYY}-{MM}-{DD}[-{TICKET}]-{slug}/`
+holding the same-stem `-journal.md`, `recon-*`, `evidence-*`, `review-round-*`, `assets/`), archived
+by one `mv` to `.notes/code/archive/`; `.notes/` is gitignored — never committed. The `impl-journal`
+skill owns the implementation journal's format, ids, skeleton, execution log and write boundaries:
+a `code` run with more than two tasks or more than one project writes `{stem}-journal.md` in its
+session directory, and every `task-graph` apply writes `<change>/journal.md`, committed with the
+change. The main thread is the single writer and times every dispatch. A journal format change
+touches `impl-journal`, `code`, the schema's `apply.instruction` and README, and the example
+journal together.
 
 **Orchestrators.** The `analyze` and `investigate` commands and the `code` skill share one
 architecture: plan with TaskCreate/TaskUpdate, delegate every project-level unit of work to a
@@ -128,7 +132,8 @@ commands' report contract express one premise — change them together. The sche
 carries its own copy of the briefing, report contract, fix round and checking rules, because
 `/opsx:apply` loads only the schema; it never invokes `code`, and `code` refuses `task-graph`
 changes. The two differ in scale and record only: `code` plans with tasks and journals in
-`.notes/code/`; apply follows `tasks.md` and records in it and `evidence/`.
+`.notes/code/`; apply follows `tasks.md`, records gate verdicts in it and journals in
+`<change>/journal.md`. Both journal through `impl-journal`.
 
 **Edits.** Builder agents (`js-eng`, `react-eng`, `vue-eng`, `golang-eng`, `docker-eng`, `db-admin`,
 `qa-eng`, `api-documenter`) each carry the edit rule in their own prompt, because a subagent loads
