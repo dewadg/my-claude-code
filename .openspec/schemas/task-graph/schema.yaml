@@ -142,6 +142,7 @@ artifacts:
       Sections:
       - **Context**: The current state, the problem and the constraints that shape the approach. Link the ticket or request for motivation instead of restating it.
       - **Goals / Non-Goals**: What this design achieves and explicitly excludes. Don't restate the spec's scope - add only design-level boundaries.
+      - **Surfaces**: One row per boundary the change adds, modifies or removes, with columns `Project`, `Surface`, `Kind`, `Entry point`, `Change` and `Proves`. Kinds are `endpoint | event | job | cli` for a backend and `page | view | component | screen` for a client. The entry point is per kind: route registration plus handler or consumer, route definition plus page, view or screen file, the scheduler or CLI entry that registers a job or command, or a component's own file - then only components whose props, state or behavior change. A client row names the backend surface or store it reads when that wiring is the change. `Change` is `added | modified | removed`: a removed row keeps `removed` and names its replacement in the `Surface` cell. `Proves` holds `TC-…` ids that must exist in this design's Test scenarios table; an added or modified row cites at least one, a removed row may cite none. Payload, prop and schema shapes stay under Shared contracts. When nothing external moves, replace the table with one line: `none — <reason>`.
       - **Flow**: A mermaid diagram when a flow, schema or state changes. Keep it IDE-safe: only flowchart, sequenceDiagram, stateDiagram-v2 or erDiagram; quote labels with punctuation; no `;`, `#` or `<...>` in sequence messages; never `end` as an id. Validate with `mmdc` when installed.
       - **Decisions**: Key technical choices with rationale (why X over Y?). Include alternatives considered for each decision.
       - **Shared contracts**: Every type, interface, migration and API shape the change adds or changes, and the packages each part touches.
@@ -336,8 +337,8 @@ apply:
     tasks.md. It never writes product code, runs a build, test, lint, server or migration, or drives
     a browser - not even for a one-line change. Every node goes to a subagent.
 
-    0. Load once: tasks.md; design.md's Shared contracts, Test scenarios, Verification,
-       Observability and Docs to update; the spec deltas the nodes cover; each impacted project's
+    0. Load once: tasks.md; design.md's Surfaces, Shared contracts, Test scenarios,
+       Verification, Observability and Docs to update; the spec deltas the nodes cover; each impacted project's
        CLAUDE.md / AGENTS.md for its conventions. Briefs cite these by path and section; they do
        not restate them.
     1. Ready = every node whose dependencies are `done` or `skipped`, in `(layer, id)` order.
@@ -354,8 +355,8 @@ apply:
          rule that the agent runs exactly those checks and nothing more;
        - its `Owns:` paths - write nothing outside them, no refactor beyond its tasks;
        - the design sections and TC rows it implements, and the project's conventions. Build
-         briefs also carry the review standards - Shared contracts, Observability, conventions -
-         so gates confirm instead of discover;
+         briefs also carry the review standards - Surfaces, Shared contracts, Observability,
+         conventions - so gates confirm instead of discover;
        - its evidence path: the node's `Evidence:`, or `evidence/node-<id>.md` for a build node,
          where the agent writes its full record;
        - the edit rule: file changes go through the Edit tool; `sed`/`awk` only for a uniform
@@ -379,11 +380,12 @@ apply:
        scenarios (`Proof: api | ui | device | manual`) on the running app, in the local
        environment only, and never fixes. Defects use the `defect-report` format.
     6. Review: one static review agent per `review` node, concurrent with QA. Its brief carries each
-       repo root, the output of `git diff --stat`, the specs and TC ids to check against, and an
-       exclusion list - lockfiles, generated code, vendored directories, minified bundles,
-       snapshots, `evidence/`, `journal.md` - unless an excluded file is itself the change's source of truth. It
-       runs `git diff` itself and never a project command. Over ~1500 changed lines, it reviews in
-       directory slices inside the same session and reports once. Findings use the
+       repo root, the output of `git diff --stat`, the specs, design.md's Surfaces and the TC ids
+       to check against, and an exclusion list - lockfiles, generated code, vendored directories,
+       minified bundles, snapshots, `evidence/`, `journal.md` - unless an excluded file is itself
+       the change's source of truth. It runs `git diff` itself and never a project command. Over
+       ~1500 changed lines, it reviews in directory slices inside the same session and reports
+       once. Findings use the
        `defect-report` format; a claim that needs execution is a `🧪 verify` finding, routed to
        that project's builder in the fix round, never run by the reviewer or the main thread.
     7. Collect: hold every gate report until the gates of that layer finish, then batch the

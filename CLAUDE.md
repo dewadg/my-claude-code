@@ -178,8 +178,14 @@ concurrently. The ready set is conflict-only, with no numeric cap. The skill onl
 and the schema README owns the grammar. The schema's `apply` loop relies on `code-reviewer` being a
 static read and on `defect-report`'s `🧪 verify` tier. A grammar or stage-model change touches
 `schema.yaml` (artifacts and `apply.instruction`), its `README.md` and templates, the `task-graph`
-skill, `code` (step 4), the builders' `## Checks`, `code-reviewer`, `defect-report` and this file. `schema.yaml` takes only the keys OpenSpec's loader accepts; unknown
-keys are silently stripped.
+skill, `code` (step 4), the builders' `## Checks`, `code-reviewer`, `defect-report` and this file.
+`schema.yaml` takes only the keys OpenSpec's loader accepts; unknown keys are silently stripped.
+
+`design.md` leads with a required Surfaces section (`Project | Surface | Kind | Entry point | Change
+| Proves`, or `none — <reason>`), which `code-reviewer` checks in its review order (step 2) and the
+`code` and apply build briefs carry as a review standard. Its columns live in `schema.yaml`'s design
+instruction, the README's Design artifact section and `templates/design.md`; change them together
+with `code-reviewer`.
 
 **Skill/agent references.** An agent's `skills:` entries and a skill's name must match real
 directories under `skills/`; `mcpServers:` entries must match keys in the project's `.mcp.json`

@@ -164,8 +164,8 @@ conventions, its stage and the exact checks to run, what "done" means (for a bui
 packages it touched compile, tests included, and the behavior under test is covered; for a verify
 pass, every project command passes), and its evidence file path. Point at source files, acceptance
 criteria, and the recon digest — not restated spec. Build briefs also carry the review standards —
-the design's Shared contracts, project conventions, observability — so gates confirm instead of
-discover. Scope to what asked — no opportunistic refactors.
+the design's Surfaces and Shared contracts, project conventions, observability — so gates confirm
+instead of discover. Scope to what asked — no opportunistic refactors.
 
 Every brief carries this hard report contract:
 
