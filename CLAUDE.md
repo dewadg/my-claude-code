@@ -24,6 +24,10 @@ are not tracked here — this repo is a curated subset, not a mirror.
   `chrome-devtools`, `figma`, `mobile-device`); copy to a project's `.mcp.json`. Secrets are
   `${ENV_VAR}` references, never literals. `goland` is main-conversation-only — no agent carries it
   in `mcpServers:`.
+- `settings.example.json` — Bash gates as `permissions.deny` rules (`glab` CI/CD variables, docker
+  context/host switches, `psql` incl. inside containers, `ssh`/`scp`/`sftp`/`rsync -e`); merged into
+  `~/.claude/settings.json`. Rationale table lives in the README's Permissions section — change
+  both together. Mirrors the shell bans in the sibling `my-opencode` repo.
 
 ## Agent frontmatter
 

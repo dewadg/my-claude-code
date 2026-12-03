@@ -17,6 +17,9 @@ cp commands/*.md ~/.claude/commands/
 (or merge into `~/.claude.json`) and export the env vars it references: `CONTEXT7_API_KEY`,
 `GITLAB_PAT`, `FIGMA_API_KEY`.
 
+`settings.example.json` carries the Bash gates; merge its `permissions.deny` list into
+`~/.claude/settings.json` (see [Permissions](#permissions)).
+
 ## Agents
 
 Subagents Claude delegates to. Each file is frontmatter (name, description, tools, model, allowed
@@ -137,6 +140,27 @@ Both produce description text only — they never create the ticket or open the 
 
 Agents opt into servers via their `mcpServers:` frontmatter, so a server name here must match the key
 in `.mcp.json` (copied from `.mcp.example.json`).
+
+## Permissions
+
+`settings.example.json` denies the shell commands that reach outside the workstation. Put the list in
+user settings: a deny at any settings level beats an allow at every other level, so no project can
+re-allow these.
+
+| Denied | Why |
+|---|---|
+| `glab variable *`, `glab var *`, `glab api *variables*` | CI/CD variables carry secrets; the alias and the raw API path reach them too |
+| `docker context use/rm/create *`, `docker --context *`, `docker -H *`, `DOCKER_HOST=*` | a context, host flag, or env var points the client at another daemon |
+| `psql *`, `docker exec/run/compose * psql*` | no direct database sessions, including one opened inside a container |
+| `ssh *`, `scp *`, `sftp *`, `rsync -e *`, `rsync *--rsh*` | no remote shells or shell-backed file transfer |
+
+Claude Code checks each subcommand of a compound command (`&&`, `;`, `|`, subshells, `$(...)`)
+against deny rules. A rule ending in ` *` also matches the bare command, so `psql` alone hits
+`Bash(psql *)`. A deny rule matches past any leading env assignment, so `PGPASSWORD=x psql` is
+still blocked — which also means `Bash(DOCKER_HOST=*)` is best effort: the docs do not say whether a
+pattern on the assignment itself matches. The gates are guard rails, not a security boundary: a
+shell started inside a container (`docker run -it postgres`) or the same program reached another way
+is opaque to the matcher.
 
 ## License
 

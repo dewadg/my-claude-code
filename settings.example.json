@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(glab variable *)",
+      "Bash(glab var *)",
+      "Bash(glab api *variables*)",
+
+      "Bash(docker context use *)",
+      "Bash(docker context rm *)",
+      "Bash(docker context create *)",
+      "Bash(docker --context *)",
+      "Bash(docker -H *)",
+      "Bash(DOCKER_HOST=*)",
+
+      "Bash(psql *)",
+      "Bash(docker exec * psql*)",
+      "Bash(docker run * psql*)",
+      "Bash(docker compose * psql*)",
+
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(sftp *)",
+      "Bash(rsync -e *)",
+      "Bash(rsync *--rsh*)"
+    ]
+  }
+}
