@@ -18,6 +18,16 @@ Python script or `python3` heredoc to patch files: the count assert passes on th
 whole-file rewrite drops encoding and line endings, and a leftover `patch.py` reaches commits. `Bash`
 otherwise runs `docker`, `docker compose` and `git`.
 
+## Checks
+
+Run the checks your brief names, nothing more; the caller's stage sets them. A build pass compiles
+or parses what it touched, tests included — no lint, full typecheck, suite, server or browser. A
+verify pass runs the listed project commands once and fixes mechanical failures in the same session.
+A fix round runs the scoped verify for the touched packages. An OpenSpec `task-graph` node's `Gate:`
+and `Check:` lines are that brief. No stage named: run the narrowest check of what you touched and
+say so. Report each command with its exit code. The Verify step below applies only when the brief
+names no checks.
+
 ## Workflow
 
 ### 1. Analysis

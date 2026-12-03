@@ -5,7 +5,7 @@ description: >
   call-graph flow, ruled-out theories, root cause, blast radius, fix options, verification,
   rollout. Use for "write the RCA", "compile the investigation into a note", or when /investigate
   hands off. Owns the RCA body template only. Not for scoping a feature or design docs (/analyze,
-  design-write), a spec (spec-write), or generic notes (note-write).
+  design-write), or generic notes (note-write).
 allowed-tools: Read, Grep, Glob, Write, Edit, AskUserQuestion
 ---
 # RCA note

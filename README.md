@@ -13,6 +13,17 @@ cp -R skills/* ~/.claude/skills/
 cp commands/*.md ~/.claude/commands/
 ```
 
+The OpenSpec `task-graph` schema installs the same way. OpenSpec can't find it inside the
+`.openspec/` dot-directory, so copy it out to one project or to every project:
+
+```bash
+cp -R .openspec/schemas/task-graph <project>/openspec/schemas/task-graph
+cp -R .openspec/schemas/task-graph "${XDG_DATA_HOME:-$HOME/.local/share}/openspec/schemas/task-graph"
+```
+
+See [`.openspec/schemas/task-graph/README.md`](.openspec/schemas/task-graph/README.md) for setup
+(`schema: task-graph`, evidence `.gitignore` patterns, archive guidance).
+
 `.mcp.example.json` is a sample project-scoped MCP config; copy it into a project as `.mcp.json`
 (or merge into `~/.claude.json`) and export the env vars it references: `CONTEXT7_API_KEY`,
 `GITLAB_PAT`, `FIGMA_API_KEY`.
@@ -27,7 +38,7 @@ skills, MCP servers) plus a system prompt.
 | `api-documenter` | API docs, OpenAPI specs, doc portals, generated code examples |
 | `architect-reviewer` | System design decisions, architectural patterns, technology choices |
 | `code-reviewer` | Code quality, security vulnerabilities, best practices |
-| `code-diver` | Read-only codebase exploration — trace call flow (call-graph tree), locate symbols (file:line table); spawned by `analyze`/`investigate`/`spec` for code reading, escalates to a specialist on a stack-semantic gap |
+| `code-diver` | Read-only codebase exploration — trace call flow (call-graph tree), locate symbols (file:line table); spawned by the `analyze` and `investigate` commands for code reading, escalates to a specialist on a stack-semantic gap |
 | `compliance-auditor` | GDPR / CCPA obligations, data practices, privacy gaps |
 | `db-admin` | Query performance, HA architecture, disaster recovery |
 | `docker-eng` | Designing, building, running, optimizing containers |
@@ -42,35 +53,25 @@ These agents are from [awesome-claude-code-subagents](https://github.com/VoltAge
 
 ## Commands
 
-User-invoked slash commands. Run as `/analyze`, `/investigate`, `/spec`.
+User-invoked slash commands. Run as `/analyze` or `/investigate`.
 
 | Command | Use for | Not for |
 |---|---|---|
 | `analyze` | Scoping a feature or change across projects before building it | Diagnosing a bug (`/investigate`); writing the code (`/code`) |
 | `investigate` | Finding the root cause of something broken | Scoping a new feature (`/analyze`); writing the fix (`/code`) |
-| `spec` | Spec out a change end-to-end into a build-ready `specs/{slug}.md` — orchestrates research + decisions, delegates the file format to the `spec-write` skill | Implementing decided work (`/code`); open-ended impact analysis (`/analyze`) |
 
-All three delegate code reading to `code-diver` and, when explaining code flow, render it with the
+Both delegate code reading to `code-diver` and, when explaining code flow, render it with the
 `call-graph` skill (indented arrow tree, one node per call hop) rather than prose.
 
 ## Skills
-
-### Planning
-
-| Skill | Use for | Not for |
-|---|---|---|
-| `spec-write` | The spec file FORMAT — frontmatter schema, section template, lean principles, search recipes; auto-fires on spec-writing intent, also driven by the `/spec` command | Implementing decided work (`/code`); diagnosing a bug (`/investigate`); archiving a done spec (`spec-archive`) |
-| `spec-archive` | Move a shipped or abandoned spec to `specs/archives/` after finalizing its status — triggered by "archive the spec", "/spec archive", or any shelving intent | Writing/formatting a spec (`spec-write`); implementing the todo (`/code`) |
 
 ### Orchestrators
 
 `analyze` and `investigate` (commands, above) and `code` (skill, below) share one shape: plan the
 work as tasks, delegate every project-level unit to a subagent, compile the result into a note. They
 route to agents by capability rather than by name, so adding an agent to `agents/` makes it usable
-without touching the command or skill. `spec` (command, above) shares the same delegation shape but
-compiles into a spec file via the `spec-write` skill rather than a note. For code reading and tracing
-they spawn `code-diver` by default, escalating to a language specialist only when `code-diver` flags a
-stack-semantic gap (`→ needs <specialist>`) — `smart-skip` sends semantic-flavored requests straight
+without touching the command or skill. For code reading and tracing they spawn `code-diver` by
+default, escalating to a language specialist only when `code-diver` flags a stack-semantic gap (`→ needs <specialist>`) — `smart-skip` sends semantic-flavored requests straight
 to the specialist, `pass-tree` hands `code-diver`'s output to it so the specialist does only the
 semantic step.
 
@@ -79,10 +80,11 @@ semantic step.
 | Skill | Use for |
 |---|---|
 | `call-graph` | Render how code flows as an indented call-graph tree — one node per call hop with `file:line`. Fires on explicit invoke or "explain how X works" |
+| `task-graph` | Draw an OpenSpec `task-graph` plan (`tasks.md`) as the standard ASCII layer board — node state, owner, gates, ready set, critical path. Read-only |
 
 | Skill | Use for | Not for |
 |---|---|---|
-| `code` | Writing or changing code across one or more repos | Diagnosing an unexplained bug (`/investigate`); scoping (`/analyze`) |
+| `code` | Writing or changing code across one or more repos | Diagnosing an unexplained bug (`/investigate`); scoping (`/analyze`); applying an OpenSpec `task-graph` change (`/opsx:apply` runs the schema's own loop) |
 
 ### Notes
 
@@ -105,7 +107,7 @@ must stay in sync.
 | `hurl-write` | Author `.hurl` HTTP test scenario files — chained requests, captures, asserts, variables/secrets |
 | `hurl-run` | Execute `.hurl` files or one-off stdin requests with hurl; exit-code verdict, debug + report flags |
 | `test-scenario` | Given/When/Then test scenarios as a markdown table — happy, alternate, edge, error paths |
-| `defect-report` | Shared severity-tagged findings format (tier table, finding line, totals) — `code-reviewer` and `qa-eng` both emit through it |
+| `defect-report` | Shared severity-tagged findings format (tier table, finding line, totals, `🧪 verify` for claims needing a command run) — `code-reviewer` and `qa-eng` both emit through it |
 | `hoppscotch-import` | Generate a Hoppscotch collection JSON from an OpenAPI spec, route code, Postman, HAR, or plain list |
 
 ### Writing

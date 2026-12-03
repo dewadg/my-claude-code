@@ -4,8 +4,7 @@ description: >
   Compile analysis findings into a design-doc note: TLDR, scope, current state, impact map,
   proposed change, alternatives, risks, rollout, test strategy, delivery plan. Use for "write the
   design doc", "format this as an impact assessment", or when /analyze hands off. Owns the
-  design-doc body template only. Not for RCA (rca-write), a spec (spec-write), or generic notes
-  (note-write).
+  design-doc body template only. Not for RCA (rca-write) or generic notes (note-write).
 allowed-tools: Read, Grep, Glob, Write, Edit, AskUserQuestion
 ---
 # Design-doc note
