@@ -90,8 +90,9 @@ way; the `analyze` command invokes `design-write` to compile the design-doc note
 section template changes, the command that references those sections must change with it.
 
 The `code` skill owns the session directory (`.notes/code/{YYYY}-{MM}-{DD}[-{TICKET}]-{slug}/`
-holding the same-stem `-journal.md`, `recon-*`, `evidence-*`, `review-round-*`, `assets/`), archived
-by one `mv` to `.notes/code/archive/`; `.notes/` is gitignored — never committed. The `impl-journal`
+holding the same-stem `-journal.md`, `recon-*`, `evidence-*`, `review-round-*`, `fix-round-*`,
+`assets/`), archived by one `mv` to `.notes/code/archive/`; `.notes/` is gitignored — never
+committed. The `impl-journal`
 skill owns the implementation journal's format, ids, skeleton, execution log and write boundaries:
 a `code` run with more than two tasks or more than one project writes `{stem}-journal.md` in its
 session directory, and every `task-graph` apply writes `<change>/journal.md`, committed with the
@@ -123,9 +124,10 @@ never runs builds, tests, or browsers itself. Verification runs in three stages,
 - **QA and review**: QA proves behavior on the running app after verify. Review is a static read
   that may run alongside QA.
 
-Findings from both gates go back in one fix round per project. Builder agents carry no stage
-doctrine of their own. Each has a `## Checks` section that runs exactly the checks its brief or
-`task-graph` node (`Gate:`, `Check:`) names. `code`'s steps 4b–4h and its Briefing, Verifying and
+Review and QA launch as one batch; nothing goes back to a builder until every gate has reported,
+then findings from both gates go back, merged per project, in one fix round. Builder agents carry
+no stage doctrine of their own. Each has a `## Checks` section that runs exactly the checks its
+brief or `task-graph` node (`Gate:`, `Check:`) names. `code`'s steps 4b–4h and its Briefing, Verifying and
 Context discipline sections, the `task-graph` schema's `apply.instruction`, the builders'
 `## Checks`, `qa-eng`'s verification and context sections, `defect-report`'s size rules, and the
 commands' report contract express one premise — change them together. The schema's apply loop
