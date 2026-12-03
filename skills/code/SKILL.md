@@ -4,8 +4,8 @@ description: >
   Write or change code in one repo or several: break the work into tasks, delegate to the
   project's own stack agents, then verify against its gates; journals multi-task runs. Use for
   "implement TICKET-123", "add endpoint X", "fix the bug in Y", "refactor Z", "wire the frontend to
-  the new API". Not for diagnosing an unexplained bug (investigate its cause first) or scoping a
-  feature before building it.
+  the new API". Not for diagnosing an unexplained bug (investigate its cause first), scoping a
+  feature before building it, or applying an OpenSpec `task-graph` change (use /opsx:apply).
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash, Task, SendMessage, AskUserQuestion, TaskCreate, TaskGet, TaskList, TaskUpdate, Skill
 ---
 # Code
@@ -45,16 +45,34 @@ spawn subagents, so it launches every one itself.
 3. **Plan the work**
 
    Track with TaskCreate, TaskGet, TaskList, TaskUpdate — single tracking system, no parallel todo
-   list. More than two tasks or more than one project: also open the session journal (see
-   **Session journal**); briefs cite its section anchors — no separate plan file.
+   list. More than two tasks or more than one project: also open the session journal with the
+   `impl-journal` skill (see **Session journal**); briefs cite its section anchors — no separate
+   plan file.
 
-   Decide changes before writing code, record as tasks in dependency order (shared contracts before
-   consumers; backend before frontend calling it). Every behavioral change gets a test task
-   alongside when the project supports one.
+   Decide changes before writing code, record as tasks: the shared contract first — API schema,
+   shared types, migration, payload shapes — then backend, web and mobile build in parallel against
+   it. A client depends on the contract, never on the backend implementation; a real runtime
+   dependency (the client calls a live endpoint) belongs in verification, not in the build order.
+   Every behavioral change gets a test task alongside when the project supports one.
 
-4. **Delegate, then verify and review once for the whole change**
+   **Not an OpenSpec change.** A change on the `task-graph` schema runs through `/opsx:apply`, whose
+   loop is self-contained. Stop and point the user there; never drive its `tasks.md` from here.
 
-   Loop implementation tasks in dependency order.
+4. **Run the change as stages: build → verify → gate → fix**
+
+   The main thread launches every task itself — subagents cannot spawn subagents. A stage closes
+   for the whole change before the next opens; stages never close per project or per task.
+
+   | Stage | Owner | Does | Runs with |
+   |---|---|---|---|
+   | `build` | the project's builder | code and tests; compiles only what it touched | other projects' builds |
+   | `verify` | that builder, resumed | build, lint, typecheck, suite — once per project | other projects' verify |
+   | `gate` | review agent + one QA agent per changed project | static diff read; behavioral scenarios on the app | each other, always |
+   | `fix` | each project's builder, resumed | that project's findings once; scoped verify | other projects' fixes |
+
+   What must pass before a unit is done is the project's own call — its `CLAUDE.md`/`AGENTS.md`, CI
+   config, `Makefile` or scripts, existing practice; the table is the default. Every brief names its
+   stage and the exact checks to run; the builder runs those and nothing more.
 
    a. **ALWAYS delegate project-level investigation, coding, testing, and browser verification to a
       subagent** with the `Agent` tool. Never edit, build, test, or drive a browser inline. Keep the
@@ -63,51 +81,63 @@ spawn subagents, so it launches every one itself.
       the Edit tool — `sed`/`awk` only for a uniform multi-file rewrite, never a Python script or
       `python3` heredoc patching files.
 
-   b. **Concurrency.** One subagent per project per task — two agents in the same project collide on
-      the test database, dev-server port, build output, lockfile, or migration state. Parallel is for
-      independent projects and for read-only work (any number of explorers). Serialize anything that
-      mutates a shared resource inside one project: builds, full suites, dev servers, migrations,
-      generated artifacts.
+   b. **Concurrency.** Independent projects always run together; read-only work (explorers) is
+      unbounded. Every independent task starts in the same batch; only a shared file or shared
+      resource serializes. Sequence tasks by dependency, ordering each project's build work ahead of
+      its verify pass. A project's build passes may run together when their files are disjoint and
+      no shared resource is touched — compile is their only command, so no DB, port, suite or dev
+      server is in play. From verify onward, one full run per project at a time: never two verify,
+      gate or fix passes in one project at once (test database, dev-server port, build output,
+      lockfile, migration state). Each subagent pauses when done.
 
-   c. **Order the work, then close each unit.** What must pass before a unit is done is the
-      project's own call — its `CLAUDE.md`/`AGENTS.md`, CI config, `Makefile` or scripts, existing
-      practice. Unless the project defines its own gates, the default is: the implementing subagent
-      self-checks narrow (build, lint, unit tests for what it touched), then the project build and
-      suite run **once** per project, by resuming that project's last implementing subagent after
-      the others finish; then one batch review; then behavioral verification last. Builds and suites
-      belong to the implementing subagent, never the QA agent.
+   c. **Build.** The builder writes the code and its tests, then compiles only the packages it
+      touched — test files included. Nothing else — no lint, no full typecheck, no suite, no server,
+      no browser.
 
-   d. **Batch every review.** Independent tasks run parallel; each subagent pauses when done. When the
-      project defines a review convention, follow it; otherwise review is batch-level, never
-      per-subagent or per-project — separate reviews burn duplicate rounds and miss cross-boundary
-      mismatches (frontend calling backend contract).
+   d. **Verify.** After that project's build passes, the same implementing agent, resumed, runs
+      build, lint, typecheck and the suite once for the project and fixes mechanical failures in
+      that same session. Not a fresh spawn. Builds and suites belong to the implementing agent,
+      never the QA agent.
 
-   e. **One review pass: a single review-agent subagent, single invocation, scope not payload.** The
-      brief carries each repo root, the output of `git diff --stat`, the acceptance criteria
-      reference, an exclusion list, and an instruction to run `git diff` itself. NEVER paste diff
-      text into a brief. Exclusion list, unless the excluded file is itself the change's source of
-      truth: lockfiles, generated code (API clients, schema types, mocks, API docs), vendored
-      directories, minified bundles, snapshots, `.notes/`. If the combined diff exceeds roughly 1500
-      changed lines, review it in directory slices sequentially inside that one reviewer session,
-      reporting once at the end.
+   e. **Gate, launched as one batch and running concurrently.** One review-agent subagent over the
+      combined diff, plus one QA subagent per project whose behavior changed, launched together in
+      one message. Neither gate waits on the other.
 
-   f. Review returns findings: split by project, **resume the same implementing subagents**
-      (SendMessage with the saved agent ID, findings verbatim, each its slice only), not fresh
-      spawns — resumed agents apply fixes from context already held. Fixes for different projects run
-      parallel; same-project findings go to that project's agent in one message. Each fix self-checks
-      narrow — no full-suite rerun for review fixes unless a fix crosses package boundaries, and then
-      the project's last implementing agent reruns the full suite once.
+      Review is static, one invocation, scope not payload: the brief carries each repo root, the
+      output of `git diff --stat`, the acceptance criteria reference, an exclusion list, and an
+      instruction to run `git diff` itself — the reviewer runs no project command, no build, test,
+      lint or package manager. NEVER paste diff text into a brief. Exclusion list, unless the
+      excluded file is itself the change's source of truth: lockfiles, generated code (API clients,
+      schema types, mocks, API docs), vendored directories, minified bundles, snapshots, `.notes/`.
+      If the combined diff exceeds roughly 1500 changed lines, review it in directory slices
+      sequentially inside that one reviewer session, reporting once at the end. When the project
+      defines a review convention, follow it; otherwise review is batch-level, never per-subagent or
+      per-project — separate reviews burn duplicate rounds and miss cross-boundary mismatches
+      (frontend calling backend contract).
 
-   g. All fixes in: re-review the full combined diff once, same way; when the project defines no
-      review convention, bound it at two rounds — findings surviving the second pass stop and come to
-      the user.
+      QA runs after that project's verify pass and drives the behavioral scenarios on the running
+      app against the acceptance criteria; it never fixes, builds or runs a suite. A flow that spans
+      projects gets its own QA subagent after both projects' verify passes; it runs after the
+      per-project QA agents, never beside them.
 
-   h. **Behavioral verification, where the project calls for it, once, last.** One brief to one QA
-      subagent covering every touched project: verification on the running app against the
-      acceptance criteria. QA defects loop back exactly like review findings — resume the project's
-      implementing agent with the defect verbatim, it fixes and narrow re-checks, then resume the same
-      QA agent with the failed scenario IDs only — never the whole pass, never a fresh full brief.
-      Defects surviving one fix round: stop, bring to user.
+   f. **Collect, then dispatch.** Hold every gate report until all gates of the stage have
+      returned. Merge per project into one batch of review findings and QA defects, de-duplicating a
+      defect both gates found into one line citing both ids, and record the batch at
+      `<session dir>/fix-round-{n}.md` before sending it. Then send each project its slice once,
+      verbatim, by resuming that project's implementing subagent (SendMessage with its saved agent
+      ID) — never a fresh spawn; resumed agents apply fixes from context already held. A `🧪 verify`
+      finding rides the same message as a command to run and report — never its own round; the
+      review agent never runs it, and neither does the main thread. Never a wake-up per gate — a
+      partial gate set is a second round under another name.
+
+   g. **The one fix round.** Fixes for different projects run in parallel. The fix compiles what it
+      touched and runs the scoped verify — build, lint, typecheck and suite for the touched
+      packages — plus any `🧪 verify` commands.
+
+   h. **The scoped re-check, in one batch again.** Resume the same review agent on the fix diff
+      only, never the full combined diff, same static way; resume the same QA agent with the failed
+      scenario ids only — not the whole pass, not a fresh full brief. Both launch together. A
+      finding that survives this round stops and comes to the user.
 
    i. **If something genuinely unclear**: use **AskUserQuestion tool** to clarify, then continue.
       Reversible, in-scope choices: decide, record `D<n>`, keep momentum.
@@ -130,10 +160,12 @@ subagent's job.
 
 A spawned agent starts with no memory of this conversation. Give each: goal, files or package to
 work in, the search scope to confine itself to (grep there rather than read wide), applicable project
-conventions, what "done" means (the narrow build, lint, and unit commands for its packages pass, and
-the behavior under test is covered), and its evidence file path. Point at source files, acceptance
-criteria, and the recon digest — not restated spec. Scope to what asked — no opportunistic
-refactors.
+conventions, its stage and the exact checks to run, what "done" means (for a build pass, the
+packages it touched compile, tests included, and the behavior under test is covered; for a verify
+pass, every project command passes), and its evidence file path. Point at source files, acceptance
+criteria, and the recon digest — not restated spec. Build briefs also carry the review standards —
+the design's Surfaces and Shared contracts, project conventions, observability — so gates confirm
+instead of discover. Scope to what asked — no opportunistic refactors.
 
 Every brief carries this hard report contract:
 
@@ -165,11 +197,14 @@ Everything a journaled run produces goes into one directory:
 known — date prefix always, ticket segment before the slug. Notes root follows the project's
 `CLAUDE.md` if it names one; the layout still applies.
 
-- `{stem}-journal.md` — the run's journal, sharing the directory's stem.
+- `{stem}-journal.md` — the run's journal, sharing the directory's stem; the `impl-journal` skill
+  owns its format.
 - `recon-{project}.md` — one per project, from pre-flight recon.
 - `evidence-{project}-{agent}.md` — one per subagent, one writer per file, never shared between
   parallel implementers. The ~15-line cap binds the message back, not the record.
 - `review-round-{n}.md` — the findings of review round `n`.
+- `fix-round-{n}.md` — the merged per-project findings batch dispatched in round `n`, written
+  before dispatch, carrying each finding's id and the gate that produced it.
 - `assets/` — screenshots and other non-markdown evidence.
 
 `related:` entries are sibling-relative. Archive a finished session by one `mv` to
@@ -178,49 +213,11 @@ enters a commit and is outside review scope.
 
 ## Session journal
 
-Written for runs with more than two tasks or more than one project; the main thread is its only
-writer, transcribing subagents' report rows and evidence paths. The review agent and QA agent report
-in chat; their findings are transcribed here. Content is append-only — rows accrue, `State` cells and
-`updated:` change — and the file is rewritten whole at each boundary (Write), not patched cell by
-cell. Write at natural boundaries: plan set, unit closed, run closed. Read it at resume boundaries
-and before the final report.
-
-Ids are numbered within the session: `D<n>` decisions, `R<round>.F<n>` review findings (`n`
-sequential within the round), `Q<n>` QA defects (sequential across every QA pass, in report order —
-never restarted per pass).
-
-```markdown
----
-tags: [code]
-projects: [<project>]
-created: {YYYY-MM-DD}
-updated: {YYYY-MM-DD}
-related: [recon-<project>.md, evidence-<project>-<agent>.md]
-description: <change> — session journal
----
-# <change title>
-<intent, two lines> · status: shipped | partial | blocked
-## Status
-| Task | Project | Owner | State | Evidence |
-|---|---|---|---|---|
-| T1 | <project> | <agent> | done | evidence-<project>-<agent>.md |
-## Decisions
-| # | Decision | Rejected | Why |
-|---|---|---|---|
-| D1 | <choice> | <alt> | <why> |
-## Coordination log
-| When | Agent ID | Agent | Project | Task | Brief |
-|---|---|---|---|---|---|
-| plan | <id> | <agent> | <project> | T1 | <anchor> |
-## Findings ledger
-| Round | ID | Tier | Location | Owner | State |
-|---|---|---|---|---|---|
-| 1 | R1.F1 | 🔴 bug | <path>:<line> | <agent> | fixed |
-## Outcome
-<what shipped, commits, what was deferred, user follow-ups>
-```
-
-A PR body composes from `Outcome` and the findings ledger.
+Runs with more than two tasks or more than one project keep `{stem}-journal.md` per the
+`impl-journal` skill, which owns its format, ids, execution log and write boundaries. The main
+thread is its only writer: it transcribes subagents' decisions, review and QA findings, and times
+every dispatch — run `date '+%Y-%m-%d %H:%M:%S %Z (%z)'` at each launch and at each report, never
+afterwards. A PR body composes from the journal's `Applies`, `Outcome` and findings ledger.
 
 ## Context discipline
 
@@ -249,7 +246,10 @@ Verify the returned work by reading; never reproduce it.
   output — "should pass" is not a result.
 - A missing, thin or contradicted item is a gap: resume that same subagent with the specific gap in
   ~5 lines, or report it — never close it by running the build, tests, or browser yourself.
-- A project's suite run, where it has one, is attributed to the implementing subagent that ran it.
+- A project's suite run, where it has one, belongs to its verify pass and is attributed to the
+  implementing subagent that ran it, once per project.
+- Static review is the reviewer reading the diff itself; its `🧪 verify` findings go to the owning
+  project's agent, never the reviewer fixing them.
 - No commit, push, tag, or PR unless the user asked. When asked: stage by explicit path (never
   `git add -A` / `git add .`), `git diff --cached --stat` matches planned scope, `.notes/` never
   enters a commit, bodies come from reports — never an invented result.

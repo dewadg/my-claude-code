@@ -24,6 +24,10 @@ are not tracked here — this repo is a curated subset, not a mirror.
   `chrome-devtools`, `figma`, `mobile-device`); copy to a project's `.mcp.json`. Secrets are
   `${ENV_VAR}` references, never literals. `goland` is main-conversation-only — no agent carries it
   in `mcpServers:`.
+- `.openspec/schemas/task-graph/` — the OpenSpec `task-graph` workflow schema (`schema.yaml`,
+  `README.md`, `templates/`). It is a staging copy: OpenSpec does not discover dot-directories, so it
+  is installed by copying it to `<project>/openspec/schemas/` or
+  `${XDG_DATA_HOME:-~/.local/share}/openspec/schemas/`. `.openspec/examples/` holds a worked change.
 
 ## Agent frontmatter
 
@@ -65,8 +69,9 @@ effort: medium                # optional
 Descriptions carry the routing burden — they are how Claude decides to fire the skill — and every
 skill's description is advertised in every session, so keep them short. Write them
 with concrete trigger phrases and, where a sibling skill overlaps, an explicit exclusion (see
-`spec-write` vs `code`, which disambiguate each other in their own descriptions). The same applies to
-command `description` frontmatter — `analyze` and `investigate` exclude each other and `code`.
+`note-write` vs `note-search`, which disambiguate each other in their own descriptions). The same
+applies to command `description` frontmatter — `analyze` and `investigate` exclude each other and
+`code`.
 
 ## Cross-cutting contracts
 
@@ -84,22 +89,16 @@ The `design-write` skill owns the design-doc note BODY section template (analysi
 way; the `analyze` command invokes `design-write` to compile the design-doc note. If either skill's
 section template changes, the command that references those sections must change with it.
 
-A `code` run with more than two tasks or more than one project also journals: the `code` skill owns
-the session directory (`.notes/code/{YYYY}-{MM}-{DD}[-{TICKET}]-{slug}/` holding the same-stem
-`-journal.md`, `recon-*`, `evidence-*`, `review-round-*`, `assets/`) and the journal skeleton; the
-main thread is the journal's single writer. Archived by one `mv` to `.notes/code/archive/`.
-`.notes/` is gitignored — never committed.
-
-**Specs.** The `spec-write` skill (driven explicitly by the `/spec` command, auto-fired by its own
-description) writes single-file specs at `specs/{slug}.md` (live); the `spec-archive` skill moves
-shipped or abandoned ones to `specs/archives/{YYYY-MM-DD}-{slug}.md`. Each spec carries frontmatter
-`status` (`draft` | `in-progress` | `shipped` | `abandoned`), `created`, `updated`, `tags`,
-`projects`, `ticket`, `related`, `description` — `tags`/`projects`/`created`/`updated`/`related`/
-`description` match the note schema deliberately. `spec-write`'s **Search** job greps these exact
-fields and awk-extracts the frontmatter block only, so look-back never reads a spec body. `spec-archive`
-finalizes only `status` and `updated` — the rest of the schema must stay intact so Search still
-routes. If the spec frontmatter schema changes, those grep recipes and the template's frontmatter block
-must change with it.
+The `code` skill owns the session directory (`.notes/code/{YYYY}-{MM}-{DD}[-{TICKET}]-{slug}/`
+holding the same-stem `-journal.md`, `recon-*`, `evidence-*`, `review-round-*`, `fix-round-*`,
+`assets/`), archived by one `mv` to `.notes/code/archive/`; `.notes/` is gitignored — never
+committed. The `impl-journal`
+skill owns the implementation journal's format, ids, skeleton, execution log and write boundaries:
+a `code` run with more than two tasks or more than one project writes `{stem}-journal.md` in its
+session directory, and every `task-graph` apply writes `<change>/journal.md`, committed with the
+change. The main thread is the single writer and times every dispatch. A journal format change
+touches `impl-journal`, `code`, the schema's `apply.instruction` and README, and the example
+journal together.
 
 **Orchestrators.** The `analyze` and `investigate` commands and the `code` skill share one
 architecture: plan with TaskCreate/TaskUpdate, delegate every project-level unit of work to a
@@ -117,12 +116,26 @@ emit.
 **Delegation.** Briefs carry scope, not payload (paths and symbols, never pasted diffs or file
 bodies); reports are capped at ~15 lines and point at evidence paths; a thin report means resuming
 the same subagent with the gap, never redoing its work. The orchestrator verifies by reading and
-never runs builds, tests, or browsers itself. Verification splits along the builder/QA line: the
-implementing agent owns all build and test-script execution (narrow self-check, then the full suite
-once per project); the QA agent owns only behavioral verification on the running app and runs once,
-last, after the review loop closes. `code`'s Briefing/Verifying/Context discipline sections,
-`qa-eng`'s verification and context sections, `defect-report`'s size rules, and the commands' report
-contract express one premise — change them together.
+never runs builds, tests, or browsers itself. Verification runs in three stages, the same in the
+`code` skill and the `task-graph` schema's apply loop:
+- **Build**: the implementing agent compiles only what it touched, tests included.
+- **Verify**: that agent, resumed, runs the project's build, lint, typecheck and suite once per
+  project.
+- **QA and review**: QA proves behavior on the running app after verify. Review is a static read
+  that may run alongside QA.
+
+Review and QA launch as one batch; nothing goes back to a builder until every gate has reported,
+then findings from both gates go back, merged per project, in one fix round. Builder agents carry
+no stage doctrine of their own. Each has a `## Checks` section that runs exactly the checks its
+brief or `task-graph` node (`Gate:`, `Check:`) names. `code`'s steps 4b–4h and its Briefing, Verifying and
+Context discipline sections, the `task-graph` schema's `apply.instruction`, the builders'
+`## Checks`, `qa-eng`'s verification and context sections, `defect-report`'s size rules, and the
+commands' report contract express one premise — change them together. The schema's apply loop
+carries its own copy of the briefing, report contract, fix round and checking rules, because
+`/opsx:apply` loads only the schema; it never invokes `code`, and `code` refuses `task-graph`
+changes. The two differ in scale and record only: `code` plans with tasks and journals in
+`.notes/code/`; apply follows `tasks.md`, records gate verdicts in it and journals in
+`<change>/journal.md`. Both journal through `impl-journal`.
 
 **Edits.** Builder agents (`js-eng`, `react-eng`, `vue-eng`, `golang-eng`, `docker-eng`, `db-admin`,
 `qa-eng`, `api-documenter`) each carry the edit rule in their own prompt, because a subagent loads
@@ -150,8 +163,29 @@ changes with it.
 
 **Findings.** The `defect-report` skill owns the severity-tagged finding-report format (tier table,
 finding-line shape, totals line, rules) shared by the `code-reviewer` and `qa-eng` agents; both
-invoke it instead of restating the format. If the format changes there, both agents' reports
-change with it.
+invoke it instead of restating the format. Its tier table also carries `🧪 verify` — a claim that
+needs a command run to confirm, written with that command. It is not a severity, and the reviewer
+never fixes it. `code` and the `task-graph` apply loop route it to the owning builder's fix round;
+the review stays a static read.
+If the format changes there, both agents' reports change with it.
+
+**Task-graph.** The `.openspec/schemas/task-graph/` schema and the `task-graph` skill share one
+`tasks.md` grammar: the `<!-- openspec-graph: 2 -->` marker (v1 read-only), `### <id>. <title> —
+<agent>` nodes, and `Depends on:` / `Owns:` / `Resource:` / `Gate:` / `Evidence:` lines. The `Gate:`
+values are `build | verify | qa | review | human | none`, default `build`. The stage order is build,
+then verify (with `qa`), then review. `qa` and `review` both depend only on `verify` and run
+concurrently. The ready set is conflict-only, with no numeric cap. The skill only renders the board,
+and the schema README owns the grammar. The schema's `apply` loop relies on `code-reviewer` being a
+static read and on `defect-report`'s `🧪 verify` tier. A grammar or stage-model change touches
+`schema.yaml` (artifacts and `apply.instruction`), its `README.md` and templates, the `task-graph`
+skill, `code` (step 4), the builders' `## Checks`, `code-reviewer`, `defect-report` and this file.
+`schema.yaml` takes only the keys OpenSpec's loader accepts; unknown keys are silently stripped.
+
+`design.md` leads with a required Surfaces section (`Project | Surface | Kind | Entry point | Change
+| Proves`, or `none — <reason>`), which `code-reviewer` checks in its review order (step 2) and the
+`code` and apply build briefs carry as a review standard. Its columns live in `schema.yaml`'s design
+instruction, the README's Design artifact section and `templates/design.md`; change them together
+with `code-reviewer`.
 
 **Skill/agent references.** An agent's `skills:` entries and a skill's name must match real
 directories under `skills/`; `mcpServers:` entries must match keys in the project's `.mcp.json`
